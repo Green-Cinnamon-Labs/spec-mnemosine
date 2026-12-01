@@ -1,0 +1,12 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Obsidian: keep settings, drop per-machine state and plugin code
+mapa/.obsidian/workspace*.json
+mapa/.obsidian/plugins/
