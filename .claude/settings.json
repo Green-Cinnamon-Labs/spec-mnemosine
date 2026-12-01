@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(//c/Projetos/gclabs/lab-latent-memory/**)",
+      "Edit(//c/Projetos/gclabs/spec-mnemosine/mapa/scripts/**)",
+      "Write(//c/Projetos/gclabs/lab-latent-memory/**)",
+      "Write(//c/Projetos/gclabs/spec-mnemosine/mapa/scripts/**)",
+      "NotebookEdit(//c/Projetos/gclabs/lab-latent-memory/**)"
+    ]
+  }
+}
