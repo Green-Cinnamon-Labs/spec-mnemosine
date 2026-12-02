@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Árvore tecnológica da IA</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #e6e8ee; font-family: "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; }
+  svg#view { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; user-select: none; }
+  svg#view.arrastando { cursor: grabbing; }
+  .no { cursor: pointer; }
+  #barra { position: absolute; top: 38px; left: 150px; right: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+  #barra > * { pointer-events: auto; }
+  button, input { font: inherit; font-size: 13px; background: #23262e; color: #e6e8ee; border: 1px solid #3a3f4b; border-radius: 8px; padding: 5px 10px; }
+  button { cursor: pointer; } button:hover { background: #2d313b; }
+  input[type=search] { width: 200px; }
+  label { font-size: 13px; color: #c3c8d4; display: flex; gap: 6px; align-items: center; background: #23262e; border: 1px solid #3a3f4b; border-radius: 8px; padding: 5px 10px; }
+  #painel { position: absolute; top: 76px; right: 12px; width: 280px; max-height: calc(100% - 200px); overflow: auto; background: #1d2027ee; border: 1px solid #3a3f4b; border-radius: 12px; padding: 14px 16px; display: none; font-size: 13px; line-height: 1.45; }
+  #painel h2 { margin: 2px 0 2px; font-size: 18px; }
+  #painel .meta { color: #a9afbd; margin-bottom: 8px; }
+  #painel h3 { margin: 12px 0 4px; font-size: 12px; color: #a9afbd; text-transform: uppercase; letter-spacing: .05em; }
+  #painel a { color: #8fb0ff; cursor: pointer; display: block; text-decoration: none; padding: 1px 0; }
+  #painel a:hover { text-decoration: underline; }
+  #fechar { position: absolute; top: 6px; right: 8px; padding: 0 8px; }
+  #ajuda { position: absolute; left: 150px; bottom: 12px; font-size: 12px; color: #8a90a0; pointer-events: none; }
+  #mini { position: absolute; right: 12px; bottom: 12px; background: #1d2027ee; border: 1px solid #3a3f4b; border-radius: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<svg id="view"></svg>
+<div id="barra">
+  <input type="search" id="busca" list="nomes" placeholder="Buscar conceito…">
+  <datalist id="nomes"></datalist>
+  <button data-ano="1958">1950–80</button>
+  <button data-ano="1995">1990s</button>
+  <button data-ano="2005">2000s</button>
+  <button data-ano="2015">2010s</button>
+  <button data-ano="2023">2020s</button>
+  <button id="tudo">Ver tudo</button>
+  <label><input type="checkbox" id="soMeus"> só o que já estudei ★</label>
+</div>
+<div id="painel"><button id="fechar">×</button><div id="conteudo"></div></div>
+<div id="ajuda">Arraste para andar · roda do mouse para zoom · clique num conceito para ver de onde veio e o que gerou</div>
+<svg id="mini" width="300" height="64"></svg>
+
+<script src="conceitos.js"></script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const { raias, nos, ligacoes } = window.DADOS;
+const PXY = 210, W = 200, H = 62, SUBGAP = 10, PAD = 16, RULER = 30, LABELW = 150;
+
+const el = (tag, attrs, pai) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (pai) pai.appendChild(e);
+  return e;
+};
+const txt = (s, attrs, pai) => { const t = el("text", attrs, pai); t.textContent = s; return t; };
+
+// ---------- layout ----------
+const porId = Object.fromEntries(nos.map(n => [n.id, n]));
+const raiaPor = Object.fromEntries(raias.map(r => [r.id, r]));
+const y0 = Math.min(...nos.map(n => n.ano)) - 1, y1 = Math.max(...nos.map(n => n.ano)) + 1;
+const X = a => (a - y0) * PXY;
+const worldW = (y1 - y0 + 1) * PXY;
+
+let cursorY = 0;
+for (const r of raias) {
+  const dela = nos.filter(n => n.raia === r.id);
+  const contagem = {};
+  let linhas = 1;
+  for (const n of dela) {
+    const k = contagem[n.ano] = (contagem[n.ano] ?? -1) + 1;
+    n.linha = k; linhas = Math.max(linhas, k + 1);
+  }
+  r.y = cursorY; r.h = linhas * (H + SUBGAP) - SUBGAP + 2 * PAD;
+  for (const n of dela) { n.x = X(n.ano) + (PXY - W) / 2; n.y = r.y + PAD + n.linha * (H + SUBGAP); }
+  cursorY += r.h;
+}
+const worldH = cursorY;
+
+const pais = {}, filhos = {};
+nos.forEach(n => { pais[n.id] = []; filhos[n.id] = []; });
+ligacoes.forEach(([a, b]) => { pais[b].push(a); filhos[a].push(b); });
+const fecho = (id, mapa) => { const vis = new Set([id]), pilha = [id]; while (pilha.length) for (const v of mapa[pilha.pop()]) if (!vis.has(v)) { vis.add(v); pilha.push(v); } return vis; };
+
+// ---------- desenho ----------
+const view = document.getElementById("view");
+const mundo = el("g", {}, view);
+const camadaFundo = el("g", {}, mundo), camadaLig = el("g", {}, mundo), camadaNos = el("g", {}, mundo);
+const sobreLabels = el("g", {}, view), sobreRegua = el("g", {}, view);
+
+raias.forEach((r, i) => {
+  el("rect", { x: 0, y: r.y, width: worldW, height: r.h, fill: r.cor, "fill-opacity": i % 2 ? .05 : .09 }, camadaFundo);
+});
+for (let a = y0; a <= y1; a++) {
+  el("line", { x1: X(a), x2: X(a), y1: 0, y2: worldH, stroke: a % 10 === 0 ? "#3b4150" : "#252932", "stroke-width": a % 10 === 0 ? 2 : 1 }, camadaFundo);
+}
+
+const arestas = ligacoes.map(([a, b, tipo]) => {
+  const p = porId[a], c = porId[b];
+  const x1 = p.x + W, yy1 = p.y + H / 2, x2 = c.x, yy2 = c.y + H / 2;
+  const dx = Math.max(40, (x2 - x1) * .5);
+  const path = el("path", {
+    d: `M${x1},${yy1} C${x1 + dx},${yy1} ${x2 - dx},${yy2} ${x2},${yy2}`, fill: "none",
+    stroke: raiaPor[c.raia].cor, "stroke-width": 2, "stroke-opacity": .75,
+    "stroke-dasharray": tipo === "salto" ? "8 6" : "none"
+  }, camadaLig);
+  return { a, b, path };
+});
+
+const grupos = {};
+for (const n of nos) {
+  const r = raiaPor[n.raia];
+  const g = el("g", { class: "no", transform: `translate(${n.x},${n.y})` }, camadaNos);
+  el("rect", { width: W, height: H, rx: 10, fill: n.meu ? "#242936" : "#1a1d24", stroke: r.cor, "stroke-width": n.meu ? 2 : 1.2, "stroke-dasharray": n.meu ? "none" : "5 4" }, g);
+  txt((n.meu ? "★ " : "") + (n.aprox ? "~" : "") + n.ano, { x: 12, y: 18, "font-size": 11, "font-weight": "bold", fill: r.cor }, g);
+  txt(n.nome, { x: 12, y: 36, "font-size": 13, "font-weight": "bold", fill: n.meu ? "#fff" : "#c9cdd8" }, g);
+  txt(n.desc, { x: 12, y: 52, "font-size": 10.5, fill: "#a0a6b4" }, g);
+  g.addEventListener("click", e => { if (!moveu) { e.stopPropagation(); selecionar(n.id); } });
+  grupos[n.id] = g;
+}
+
+// ---------- câmera ----------
+let s = 0.55, tx = 0, ty = RULER + 70;
+const vw = () => view.clientWidth, vh = () => view.clientHeight;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function atualizar() {
+  mundo.setAttribute("transform", `translate(${tx},${ty}) scale(${s})`);
+  // rótulos das raias (coluna fixa à esquerda)
+  sobreLabels.replaceChildren();
+  el("rect", { x: 0, y: 0, width: LABELW, height: vh(), fill: "#14161a", "fill-opacity": .94 }, sobreLabels);
+  for (const r of raias) {
+    const yy = ty + r.y * s, hh = r.h * s;
+    el("rect", { x: 0, y: yy, width: LABELW, height: hh, fill: r.cor, "fill-opacity": .16 }, sobreLabels);
+    el("rect", { x: 0, y: yy, width: 4, height: hh, fill: r.cor }, sobreLabels);
+    if (hh > 18) txt(r.nome, { x: 12, y: yy + hh / 2 + 4, "font-size": 13, "font-weight": "bold", fill: "#e6e8ee" }, sobreLabels);
+  }
+  // régua de anos (fixa no topo)
+  sobreRegua.replaceChildren();
+  el("rect", { x: 0, y: 0, width: vw(), height: RULER, fill: "#101216" }, sobreRegua);
+  const pxAno = PXY * s;
+  const passo = [1, 2, 5, 10].find(p => pxAno * p >= 46) ?? 10;
+  for (let a = y0; a <= y1; a++) {
+    const sx = tx + X(a) * s;
+    if (sx < LABELW - pxAno || sx > vw()) continue;
+    if (a % passo === 0) txt(String(a), { x: sx + pxAno / 2, y: 20, "font-size": 12, "text-anchor": "middle", fill: a % 10 === 0 ? "#fff" : "#9aa1b2", "font-weight": a % 10 === 0 ? "bold" : "normal" }, sobreRegua);
+    el("line", { x1: sx, x2: sx, y1: RULER - 6, y2: RULER, stroke: "#4a5060" }, sobreRegua);
+  }
+  el("rect", { x: 0, y: 0, width: LABELW, height: RULER, fill: "#101216" }, sobreRegua);
+  txt("ano →", { x: 12, y: 20, "font-size": 12, fill: "#8a90a0" }, sobreRegua);
+  desenharMini();
+}
+
+function zoomEm(mx, my, fator) {
+  const ns = clamp(s * fator, 0.07, 2.5);
+  tx = mx - (mx - tx) * (ns / s); ty = my - (my - ty) * (ns / s); s = ns; atualizar();
+}
+function centrar(wx, wy, novoS) {
+  if (novoS) s = novoS;
+  tx = LABELW + (vw() - LABELW) / 2 - wx * s; ty = RULER + 44 + (vh() - RULER - 44) / 2 - wy * s; atualizar();
+}
+const irParaAno = a => centrar(X(a) + PXY / 2, worldH / 2, Math.min(0.7, (vh() - RULER - 60) / worldH));
+function verTudo() {
+  s = clamp((vw() - LABELW - 20) / worldW, 0.05, 1);
+  tx = LABELW + 10; ty = RULER + 50; atualizar();
+}
+
+let arrastando = false, moveu = false, ult = null;
+view.addEventListener("pointerdown", e => { arrastando = true; moveu = false; ult = [e.clientX, e.clientY]; });
+window.addEventListener("pointermove", e => {
+  if (!arrastando) return;
+  const dx = e.clientX - ult[0], dy = e.clientY - ult[1];
+  if (!moveu && Math.hypot(dx, dy) < 4) return;
+  if (!moveu) view.classList.add("arrastando");
+  moveu = true; tx += dx; ty += dy; ult = [e.clientX, e.clientY]; atualizar();
+});
+window.addEventListener("pointerup", () => { arrastando = false; view.classList.remove("arrastando"); setTimeout(() => moveu = false, 0); });
+view.addEventListener("click", () => { if (!moveu) selecionar(null); });
+view.addEventListener("wheel", e => { e.preventDefault(); zoomEm(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  const passo = 120;
+  if (e.key === "ArrowLeft") { tx += passo; atualizar(); }
+  else if (e.key === "ArrowRight") { tx -= passo; atualizar(); }
+  else if (e.key === "ArrowUp") { ty += passo; atualizar(); }
+  else if (e.key === "ArrowDown") { ty -= passo; atualizar(); }
+  else if (e.key === "+" || e.key === "=") zoomEm(vw() / 2, vh() / 2, 1.2);
+  else if (e.key === "-") zoomEm(vw() / 2, vh() / 2, 1 / 1.2);
+  else if (e.key === "Escape") selecionar(null);
+});
+window.addEventListener("resize", atualizar);
+
+// ---------- seleção e painel ----------
+let sel = null, so = false;
+function estilos() {
+  const ligados = sel ? new Set([...fecho(sel, pais), ...fecho(sel, filhos)]) : null;
+  for (const n of nos) {
+    let o = 1;
+    if (ligados) o = ligados.has(n.id) ? 1 : .13;
+    else if (so && !n.meu) o = .2;
+    grupos[n.id].style.opacity = o;
+  }
+  for (const a of arestas) {
+    let o = .75;
+    if (ligados) o = ligados.has(a.a) && ligados.has(a.b) ? 1 : .06;
+    else if (so && !(porId[a.a].meu && porId[a.b].meu)) o = .1;
+    a.path.setAttribute("stroke-opacity", o);
+    a.path.setAttribute("stroke-width", ligados && o === 1 ? 3 : 2);
+  }
+}
+const painel = document.getElementById("painel"), conteudo = document.getElementById("conteudo");
+function selecionar(id) {
+  sel = id; estilos();
+  if (!id) { painel.style.display = "none"; return; }
+  const n = porId[id], r = raiaPor[n.raia];
+  const lista = ids => ids.length ? ids.map(i => `<a data-id="${i}">${porId[i].nome} <span style="color:#8a90a0">(${porId[i].ano})</span></a>`).join("") : '<span style="color:#8a90a0">nada ainda</span>';
+  conteudo.innerHTML = `<h2>${n.nome}</h2>
+    <div class="meta" style="color:${r.cor}">${n.aprox ? "~" : ""}${n.ano} · ${r.nome}${n.meu ? " · ★ já estudei" : ""}</div>
+    <div>${n.desc}.</div>
+    <h3>Veio de</h3>${lista(pais[id])}
+    <h3>Gerou</h3>${lista(filhos[id])}`;
+  conteudo.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { selecionar(a.dataset.id); const m = porId[a.dataset.id]; centrar(m.x + W / 2, m.y + H / 2); }));
+  painel.style.display = "block";
+}
+document.getElementById("fechar").addEventListener("click", () => selecionar(null));
+painel.addEventListener("pointerdown", e => e.stopPropagation());
+
+// ---------- barra ----------
+document.getElementById("nomes").innerHTML = nos.map(n => `<option value="${n.nome}">`).join("");
+const busca = document.getElementById("busca");
+busca.addEventListener("input", () => {
+  const q = busca.value.trim().toLowerCase(); if (!q) return;
+  const n = nos.find(n => n.nome.toLowerCase() === q) ?? nos.find(n => n.nome.toLowerCase().includes(q));
+  if (n) { selecionar(n.id); centrar(n.x + W / 2, n.y + H / 2, Math.max(s, .8)); }
+});
+document.querySelectorAll("button[data-ano]").forEach(b => b.addEventListener("click", () => irParaAno(+b.dataset.ano)));
+document.getElementById("tudo").addEventListener("click", verTudo);
+document.getElementById("soMeus").addEventListener("change", e => { so = e.target.checked; estilos(); });
+
+// ---------- minimapa ----------
+const mini = document.getElementById("mini"), MW = 300, MH = 64;
+const mx = x => x / worldW * MW, my = y => y / worldH * MH;
+function desenharMini() {
+  mini.replaceChildren();
+  el("rect", { width: MW, height: MH, fill: "#14161a" }, mini);
+  for (const n of nos) el("rect", { x: mx(n.x), y: my(n.y), width: Math.max(2, mx(W)), height: Math.max(2, my(H)), fill: raiaPor[n.raia].cor, opacity: n.meu ? 1 : .45 }, mini);
+  const x = mx((LABELW - tx) / s), y = my((RULER - ty) / s), w = mx((vw() - LABELW) / s), h = my((vh() - RULER) / s);
+  el("rect", { x, y, width: w, height: h, fill: "#fff", "fill-opacity": .12, stroke: "#fff", "stroke-width": 1 }, mini);
+}
+function irMini(e) {
+  const b = mini.getBoundingClientRect();
+  centrar((e.clientX - b.left) / MW * worldW, (e.clientY - b.top) / MH * worldH);
+}
+let mArr = false;
+mini.addEventListener("pointerdown", e => { mArr = true; e.stopPropagation(); irMini(e); });
+window.addEventListener("pointermove", e => { if (mArr) irMini(e); });
+window.addEventListener("pointerup", () => mArr = false);
+
+// início: década de 2010, onde a densidade explode
+irParaAno(2018);
+estilos();
+</script>
+</body>
+</html>

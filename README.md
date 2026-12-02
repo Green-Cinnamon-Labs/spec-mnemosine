@@ -20,9 +20,9 @@ Ficam lado a lado em `C:\Projetos\gclabs\`, e o workspace é o [`mnemosine.code-
 | --- | --- |
 | [`lab-latent-memory`](https://github.com/Green-Cinnamon-Labs/lab-latent-memory) | Laboratório de memória latente |
 
-## Mapa
+## Mapas
 
-[`mapa/`](mapa/) é um cofre do Obsidian para se localizar na IA antes de mergulhar: cada assunto ocupa células de uma grade *camada × problema*. Abra a pasta `mapa` como cofre e comece por [`Início.md`](mapa/Início.md). A vista em grade precisa do plugin Dataview.
+[`mapas/`](mapas/) guarda os mapas da IA, um arquivo por mapa. O primeiro, [`arvore.html`](mapas/arvore.html), é uma árvore tecnológica navegável (colunas = anos, raias = domínios); os dados ficam em [`conceitos.js`](mapas/conceitos.js).
 
 ## Livro
 

@@ -4,21 +4,21 @@ O método é o mesmo da linha Hefesto ([`spec-hefesto/WORKFLOW.md`](https://gith
 
 ## Papéis
 
-- **Eu escrevo o código e o livro.** Código, aqui, é o `lab-latent-memory`, os scripts em `mapa/scripts/` e os blocos `dataviewjs` do mapa. O Claude não edita nem commita nada disso.
+- **Eu escrevo o código e o livro.** Código, aqui, é o `lab-latent-memory`. O Claude não edita nem commita nada disso.
 - **O Claude guia.** Nas práticas, por versão: "o que está assim hoje → mude para → por quê (1 a 3 linhas)", e como conferir. Nas leituras, ajuda a ler e a checar as fontes.
-- O Claude pode escrever e commitar a documentação do hub (README, WORKFLOW) e as notas do mapa (`mapa/itens/`, `mapa/fontes/`, `mapa/modelos/`, `mapa/eixos/`).
+- O Claude pode escrever e commitar a documentação do hub (README, WORKFLOW) e os mapas (`mapas/`).
 
-## O mapa
+## Os mapas
 
-[`mapa/`](mapa/) é um cofre do Obsidian para me localizar na IA antes de mergulhar. Cada assunto é uma nota em `itens/` que diz, em `ocupa`, as células `camada/problema` que ocupa. As regras estão em [`mapa/Início.md`](mapa/Início.md).
+[`mapas/`](mapas/) guarda os mapas da IA para me localizar antes de mergulhar, um arquivo por mapa. O primeiro é [`arvore.html`](mapas/arvore.html), com os dados em `conceitos.js`.
 
-Todo link que eu ler entra no mapa na hora: uma nota em `fontes/`, cada afirmação localizada num item que já existe ou num item novo. O Claude propõe onde cada coisa fica; eu decido. Mudar um eixo é decisão minha.
+Todo link que eu ler entra no mapa: o Claude propõe onde cada coisa fica; eu decido.
 
 ## Três tipos de issue
 
 Todas ficam neste hub e no [board](https://github.com/orgs/Green-Cinnamon-Labs/projects/12), com Linha = Mnemósine. O título começa pelo tipo.
 
-- **`[leitura]`**: um artigo, post ou documentação lido a fundo. Fecha com a nota em `mapa/fontes/` preenchida e com um comentário meu, com a minha leitura.
+- **`[leitura]`**: um artigo, post ou documentação lido a fundo. Fecha com a fonte localizada no mapa e com um comentário meu, com a minha leitura.
 - **`[prática]`**: código que roda, em versões (v0 ingênua até vN), como nas outras linhas.
 - **`[hub]`**: arrumação do repositório.
 
